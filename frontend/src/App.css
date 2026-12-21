@@ -1,0 +1,27 @@
+function App() {
+  return (
+    <div className="dashboard">
+      <h1>SmartSpend 💰</h1>
+      <p>Your Personal Finance Dashboard</p>
+
+      <div className="cards">
+        <div className="card">
+          <h3>Total Balance</h3>
+          <h2>₹25,000</h2>
+        </div>
+
+        <div className="card">
+          <h3>Total Income</h3>
+          <h2>₹30,000</h2>
+        </div>
+
+        <div className="card">
+          <h3>Total Expenses</h3>
+          <h2>₹5,000</h2>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default App;
