@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ResponsiveContainer,
   PieChart,
@@ -13,623 +13,469 @@ import {
   YAxis,
   CartesianGrid,
 } from "recharts";
+import "./App.css";
+
+const initialTransactions = [
+  { id: 1, name: "Monthly Allowance", amount: 10000, type: "Income", category: "Income", date: "2026-12-20" },
+  { id: 2, name: "Food & Groceries", amount: 1500, type: "Expense", category: "Food", date: "2026-12-19" },
+  { id: 3, name: "College Transport", amount: 800, type: "Expense", category: "Travel", date: "2026-12-18" },
+  { id: 4, name: "Freelance Work", amount: 5000, type: "Income", category: "Income", date: "2026-12-17" },
+];
+
+const categories = [
+  "Food", "Travel", "Shopping", "Education",
+  "Entertainment", "Bills", "Other",
+];
+
+const chartColors = [
+  "#6366f1", "#06b6d4", "#f59e0b", "#ec4899",
+  "#14b8a6", "#8b5cf6", "#64748b",
+];
+
+function normalizeTransaction(transaction) {
+  const isIncome =
+    String(transaction.type).toLowerCase() === "income";
+
+  return {
+    ...transaction,
+    type: isIncome ? "Income" : "Expense",
+    amount: Number(transaction.amount) || 0,
+    category: isIncome ? "Income" : transaction.category || "Other",
+  };
+}
 
 function App() {
-  const [transactions, setTransactions] = useState([
-    { id: 1, name: "Monthly Allowance", category: "Income", date: "2026-12-20", amount: 10000, type: "income" },
-    { id: 2, name: "Food & Groceries", category: "Food", date: "2026-12-19", amount: 1500, type: "expense" },
-    { id: 3, name: "College Transport", category: "Travel", date: "2026-12-18", amount: 800, type: "expense" },
-    { id: 4, name: "Freelance Work", category: "Income", date: "2026-12-17", amount: 5000, type: "income" },
-  ]);
+  const [transactions, setTransactions] = useState(() => {
+    try {
+      const saved = localStorage.getItem("smartspend_transactions");
+      return saved
+        ? JSON.parse(saved).map(normalizeTransaction)
+        : initialTransactions;
+    } catch {
+      return initialTransactions;
+    }
+  });
+
+  const [budget, setBudget] = useState(() =>
+    Number(localStorage.getItem("smartspend_budget")) || 5000
+  );
+
+  const [budgetInput, setBudgetInput] = useState(
+    String(Number(localStorage.getItem("smartspend_budget")) || 5000)
+  );
 
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
+  const [type, setType] = useState("Expense");
   const [category, setCategory] = useState("Food");
-  const [type, setType] = useState("expense");
+  const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
-  const [budget, setBudget] = useState(10000);
-  const [budgetInput, setBudgetInput] = useState("10000");
 
-  const income = transactions
-    .filter((t) => t.type === "income")
-    .reduce((sum, t) => sum + t.amount, 0);
+  useEffect(() => {
+    localStorage.setItem(
+      "smartspend_transactions",
+      JSON.stringify(transactions.map(normalizeTransaction))
+    );
+  }, [transactions]);
 
-  const expenses = transactions
-    .filter((t) => t.type === "expense")
-    .reduce((sum, t) => sum + t.amount, 0);
+  useEffect(() => {
+    localStorage.setItem("smartspend_budget", String(budget));
+  }, [budget]);
+
+  const today = new Date();
+
+  const monthlyTransactions = transactions
+    .map(normalizeTransaction)
+    .filter((transaction) => {
+      const date = new Date(`${transaction.date}T12:00:00`);
+      return (
+        date.getMonth() === today.getMonth() &&
+        date.getFullYear() === today.getFullYear()
+      );
+    });
+
+  const income = monthlyTransactions
+    .filter((item) => item.type === "Income")
+    .reduce((sum, item) => sum + item.amount, 0);
+
+  const expenses = monthlyTransactions
+    .filter((item) => item.type === "Expense")
+    .reduce((sum, item) => sum + item.amount, 0);
 
   const balance = income - expenses;
 
-  const now = new Date();
-
-  const monthlyExpenses = transactions
-    .filter((t) => {
-      const transactionDate = new Date(t.date + "T00:00:00");
-
-      return (
-        t.type === "expense" &&
-        transactionDate.getMonth() === now.getMonth() &&
-        transactionDate.getFullYear() === now.getFullYear()
-      );
-    })
-    .reduce((sum, t) => sum + t.amount, 0);
-
-  const remainingBudget = budget - monthlyExpenses;
-
   const budgetPercentage = budget > 0
-    ? (monthlyExpenses / budget) * 100
+    ? Math.min((expenses / budget) * 100, 100)
     : 0;
 
-  // Prepare expense category chart data
-  const categoryTotals = transactions
-    .filter((t) => t.type === "expense")
-    .reduce((result, t) => {
-      result[t.category] = (result[t.category] || 0) + t.amount;
-      return result;
-    }, {});
+  const expenseCategories = Object.entries(
+    monthlyTransactions
+      .filter((item) => item.type === "Expense" && item.amount > 0)
+      .reduce((result, item) => {
+        const categoryName = item.category || "Other";
+        result[categoryName] =
+          (result[categoryName] || 0) + item.amount;
+        return result;
+      }, {})
+  ).map(([name, value]) => ({ name, value }));
 
-  const expenseChartData = Object.entries(categoryTotals).map(
-    ([category, total]) => ({
-      category,
-      amount: total,
-    })
-  );
-
-  // Prepare income vs expenses chart data
-  const comparisonData = [
-    { name: "Income", amount: income },
-    { name: "Expenses", amount: expenses },
-  ];
-
-  const chartColors = [
-    "#2563eb",
-    "#16a34a",
-    "#f59e0b",
-    "#9333ea",
-    "#ec4899",
-    "#0891b2",
-  ];
-
-  const filteredTransactions = transactions.filter((t) => {
-    const matchesSearch =
-      `${t.name} ${t.category} ${t.type}`
-        .toLowerCase()
-        .includes(search.toLowerCase());
+  const filteredTransactions = transactions.filter((transaction) => {
+    const matchesSearch = transaction.name
+      .toLowerCase()
+      .includes(search.toLowerCase());
 
     const matchesCategory =
       selectedCategory === "All" ||
-      t.category === selectedCategory;
+      transaction.category === selectedCategory;
 
     return matchesSearch && matchesCategory;
   });
 
-  function getLocalISODate() {
-    const today = new Date();
+  const formatMoney = (value) =>
+    `₹${Number(value).toLocaleString("en-IN")}`;
 
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, "0");
-    const day = String(today.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
-  }
-
-  function addTransaction(e) {
-    e.preventDefault();
-
-    const newTransaction = {
-      id: Date.now(),
-      name,
-      amount: Number(amount),
-      category,
-      type,
-      date: getLocalISODate(),
-    };
-
-    setTransactions((previous) => [
-      newTransaction,
-      ...previous,
-    ]);
-
+  function resetForm() {
     setName("");
     setAmount("");
     setCategory("Food");
-    setType("expense");
+    setType("Expense");
+    setEditingId(null);
     setShowForm(false);
   }
 
-  function deleteTransaction(id) {
-    setTransactions((previous) =>
-      previous.filter((t) => t.id !== id)
-    );
+  function handleSubmit(event) {
+    event.preventDefault();
+
+    if (!name.trim() || !amount || Number(amount) <= 0) {
+      alert("Please enter a valid name and amount.");
+      return;
+    }
+
+    if (editingId !== null) {
+      setTransactions((previous) =>
+        previous.map((transaction) =>
+          String(transaction.id) === String(editingId)
+            ? normalizeTransaction({
+                ...transaction,
+                name: name.trim(),
+                amount: Number(amount),
+                type,
+                category: type === "Income" ? "Income" : category,
+              })
+            : transaction
+        )
+      );
+    } else {
+      const localDate = [
+        today.getFullYear(),
+        String(today.getMonth() + 1).padStart(2, "0"),
+        String(today.getDate()).padStart(2, "0"),
+      ].join("-");
+
+      setTransactions((previous) => [
+        normalizeTransaction({
+          id: Date.now(),
+          name: name.trim(),
+          amount: Number(amount),
+          type,
+          category: type === "Income" ? "Income" : category,
+          date: localDate,
+        }),
+        ...previous,
+      ]);
+    }
+
+    resetForm();
   }
 
-  function updateBudget(e) {
-    e.preventDefault();
+  function editTransaction(transaction) {
+    setName(transaction.name);
+    setAmount(String(transaction.amount));
+    setType(
+      String(transaction.type).toLowerCase() === "income"
+        ? "Income"
+        : "Expense"
+    );
+    setCategory(transaction.category || "Other");
+    setEditingId(transaction.id);
+    setShowForm(true);
+  }
 
-    const newBudget = Number(budgetInput);
-
-    if (newBudget > 0) {
-      setBudget(newBudget);
+  function deleteTransaction(id) {
+    if (window.confirm("Are you sure you want to delete this transaction?")) {
+      setTransactions((previous) =>
+        previous.filter(
+          (transaction) => String(transaction.id) !== String(id)
+        )
+      );
     }
   }
 
-  function formatCurrency(value) {
-    return `₹${Number(value).toLocaleString("en-IN")}`;
-  }
+  function updateBudget(event) {
+    event.preventDefault();
+    const value = Number(budgetInput);
 
-  function formatDate(date) {
-    return new Date(date + "T00:00:00").toLocaleDateString("en-IN");
+    if (value > 0) {
+      setBudget(value);
+      alert("Monthly budget updated!");
+    } else {
+      alert("Enter a valid budget amount.");
+    }
   }
-
-  const cardStyle = {
-    background: "white",
-    padding: "25px",
-    borderRadius: "15px",
-    boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
-  };
 
   return (
-    <div style={{
-      minHeight: "100vh",
-      background: "#f1f5f9",
-      padding: "40px 20px",
-      fontFamily: "Arial, sans-serif",
-      color: "#1e293b",
-    }}>
+    <div className="app">
+      <header className="topbar">
+        <div>
+          <h1>SmartSpend 💰</h1>
+          <p>Your Personal Finance Dashboard</p>
+        </div>
 
-      <h1 style={{
-        textAlign: "center",
-        color: "#2563eb",
-      }}>
-        SmartSpend 💰
-      </h1>
+        <button
+          type="button"
+          className="primary-btn"
+          onClick={() => {
+            if (showForm) {
+              resetForm();
+            } else {
+              resetForm();
+              setShowForm(true);
+            }
+          }}
+        >
+          {showForm ? "Close Form" : "+ Add Transaction"}
+        </button>
+      </header>
 
-      <p style={{
-        textAlign: "center",
-        color: "#64748b",
-      }}>
-        Your Personal Finance Dashboard
-      </p>
+      <section className="summary-grid">
+        <div className="summary-card">
+          <p>Total Balance</p>
+          <h2>{formatMoney(balance)}</h2>
+        </div>
 
-      {/* Financial Summary */}
-      <div style={{
-        display: "flex",
-        gap: "25px",
-        justifyContent: "center",
-        flexWrap: "wrap",
-        marginTop: "40px",
-      }}>
-        {[
-          ["Total Balance", balance],
-          ["Total Income", income],
-          ["Total Expenses", expenses],
-        ].map(([title, value]) => (
-          <div key={title} style={{
-            ...cardStyle,
-            width: "280px",
-          }}>
-            <h3 style={{ color: "#64748b" }}>
-              {title}
-            </h3>
+        <div className="summary-card">
+          <p>Total Income</p>
+          <h2 className="income-text">{formatMoney(income)}</h2>
+        </div>
 
-            <h2 style={{
-              color: "#2563eb",
-              marginTop: "15px",
-            }}>
-              {formatCurrency(value)}
-            </h2>
-          </div>
-        ))}
-      </div>
+        <div className="summary-card">
+          <p>Total Expenses</p>
+          <h2 className="expense-text">{formatMoney(expenses)}</h2>
+        </div>
+      </section>
 
-      {/* Monthly Budget */}
-      <div style={{
-        ...cardStyle,
-        maxWidth: "950px",
-        margin: "35px auto",
-      }}>
-        <h2>Monthly Budget 📊</h2>
+      <section className="budget-panel panel">
+        <h2>Monthly Budget 🎯</h2>
 
-        <form onSubmit={updateBudget} style={{
-          display: "flex",
-          gap: "12px",
-          flexWrap: "wrap",
-          marginTop: "20px",
-        }}>
+        <form onSubmit={updateBudget} className="budget-form">
           <input
             type="number"
             min="1"
-            step="0.01"
             value={budgetInput}
-            onChange={(e) => setBudgetInput(e.target.value)}
-            required
+            onChange={(event) => setBudgetInput(event.target.value)}
             placeholder="Enter monthly budget"
-            style={{
-              padding: "12px",
-              flex: "1",
-              minWidth: "180px",
-              border: "1px solid #cbd5e1",
-              borderRadius: "8px",
-            }}
           />
-
-          <button type="submit" style={{
-            background: "#2563eb",
-            color: "white",
-            padding: "12px 20px",
-            border: "none",
-            borderRadius: "8px",
-            cursor: "pointer",
-          }}>
-            Set Budget
+          <button className="primary-btn" type="submit">
+            Update Budget
           </button>
         </form>
 
-        <div style={{
-          display: "flex",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: "12px",
-          marginTop: "25px",
-        }}>
-          <div>
-            <p style={{ color: "#64748b" }}>Monthly Budget</p>
-            <h3>{formatCurrency(budget)}</h3>
-          </div>
+        <p>Spent: {formatMoney(expenses)} / {formatMoney(budget)}</p>
 
-          <div>
-            <p style={{ color: "#64748b" }}>Spent This Month</p>
-            <h3>{formatCurrency(monthlyExpenses)}</h3>
-          </div>
-
-          <div>
-            <p style={{ color: "#64748b" }}>
-              {remainingBudget >= 0
-                ? "Remaining Budget"
-                : "Amount Over Budget"}
-            </p>
-
-            <h3 style={{
-              color: remainingBudget >= 0 ? "#16a34a" : "#dc2626",
-            }}>
-              {formatCurrency(Math.abs(remainingBudget))}
-            </h3>
-          </div>
+        <div className="budget-track">
+          <div
+            className="budget-fill"
+            style={{ width: `${budgetPercentage}%` }}
+          />
         </div>
 
-        <div style={{
-          background: "#e2e8f0",
-          height: "14px",
-          borderRadius: "10px",
-          marginTop: "25px",
-          overflow: "hidden",
-        }}>
-          <div style={{
-            width: `${Math.min(budgetPercentage, 100)}%`,
-            height: "100%",
-            background: budgetPercentage > 100
-              ? "#dc2626"
-              : budgetPercentage >= 80
-              ? "#f59e0b"
-              : "#16a34a",
-            borderRadius: "10px",
-            transition: "width 0.3s",
-          }} />
-        </div>
-
-        <p style={{
-          marginTop: "12px",
-          color: "#64748b",
-        }}>
-          {budgetPercentage.toFixed(1)}% of your monthly budget used
+        <p>
+          {expenses > budget
+            ? "⚠️ You have exceeded your monthly budget!"
+            : `${Math.round(budgetPercentage)}% of your budget used`}
         </p>
+      </section>
 
-        {remainingBudget < 0 && (
-          <p style={{
-            color: "#dc2626",
-            marginTop: "12px",
-            fontWeight: "bold",
-          }}>
-            ⚠️ You have exceeded your monthly budget!
-          </p>
-        )}
+      {showForm && (
+        <section className="panel transaction-form">
+          <h2>
+            {editingId !== null
+              ? "Edit Transaction ✏️"
+              : "Add Transaction ➕"}
+          </h2>
 
-        {remainingBudget >= 0 && budgetPercentage >= 80 && (
-          <p style={{
-            color: "#d97706",
-            marginTop: "12px",
-            fontWeight: "bold",
-          }}>
-            ⚠️ You are getting close to your monthly budget.
-          </p>
-        )}
-      </div>
+          <form onSubmit={handleSubmit}>
+            <div className="form-grid">
+              <input
+                type="text"
+                placeholder="Transaction name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+              />
 
-      {/* Spending Analytics */}
-      <div style={{
-        maxWidth: "950px",
-        margin: "35px auto",
-      }}>
-        <h2 style={{ marginBottom: "20px" }}>
-          Spending Analytics 📈
-        </h2>
+              <input
+                type="number"
+                placeholder="Amount (₹)"
+                min="1"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                required
+              />
 
-        <div style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-          gap: "20px",
-        }}>
+              <select
+                value={type}
+                onChange={(event) => setType(event.target.value)}
+              >
+                <option value="Expense">Expense</option>
+                <option value="Income">Income</option>
+              </select>
 
-          {/* Expense by Category */}
-          <div style={cardStyle}>
-            <h3>Expenses by Category</h3>
-
-            {expenseChartData.length === 0 ? (
-              <p style={{
-                color: "#64748b",
-                marginTop: "25px",
-              }}>
-                Add an expense to see your category chart.
-              </p>
-            ) : (
-              <div style={{ width: "100%", height: "300px", marginTop: "15px" }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={expenseChartData}
-                      dataKey="amount"
-                      nameKey="category"
-                      cx="50%"
-                      cy="45%"
-                      outerRadius={90}
-                      label
-                    >
-                      {expenseChartData.map((entry, index) => (
-                        <Cell
-                          key={entry.category}
-                          fill={chartColors[index % chartColors.length]}
-                        />
-                      ))}
-                    </Pie>
-
-                    <Tooltip
-                      formatter={(value) => formatCurrency(value)}
-                    />
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-
-          {/* Income vs Expenses */}
-          <div style={cardStyle}>
-            <h3>Income vs Expenses</h3>
-
-            <div style={{ width: "100%", height: "300px", marginTop: "15px" }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={comparisonData}
-                  margin={{ top: 20, right: 10, left: 10, bottom: 10 }}
+              {type === "Expense" && (
+                <select
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value)}
                 >
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip
-                    formatter={(value) => formatCurrency(value)}
-                  />
-                  <Bar
-                    dataKey="amount"
-                    radius={[6, 6, 0, 0]}
-                  >
-                    <Cell fill="#16a34a" />
-                    <Cell fill="#ef4444" />
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+                  {categories.map((item) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </select>
+              )}
             </div>
-          </div>
 
-        </div>
-      </div>
+            <div className="form-actions">
+              <button className="primary-btn" type="submit">
+                {editingId !== null ? "Save Changes" : "Add Transaction"}
+              </button>
 
-      <div style={{
-        maxWidth: "950px",
-        margin: "40px auto",
-      }}>
-
-        {/* Add Transaction */}
-        <button
-          onClick={() => setShowForm(!showForm)}
-          style={{
-            background: "#2563eb",
-            color: "white",
-            padding: "13px 22px",
-            border: "none",
-            borderRadius: "8px",
-            cursor: "pointer",
-            fontSize: "16px",
-          }}
-        >
-          + Add Transaction
-        </button>
-
-        {showForm && (
-          <form onSubmit={addTransaction} style={{
-            ...cardStyle,
-            marginTop: "20px",
-          }}>
-            <h2>Add New Transaction</h2>
-
-            <input
-              placeholder="Transaction name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              style={{
-                padding: "12px",
-                width: "100%",
-                marginTop: "15px",
-              }}
-            />
-
-            <input
-              type="number"
-              placeholder="Amount in ₹"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              min="0.01"
-              step="0.01"
-              required
-              style={{
-                padding: "12px",
-                width: "100%",
-                marginTop: "12px",
-              }}
-            />
-
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value)}
-              style={{
-                padding: "12px",
-                width: "100%",
-                marginTop: "12px",
-              }}
-            >
-              <option value="expense">Expense</option>
-              <option value="income">Income</option>
-            </select>
-
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              style={{
-                padding: "12px",
-                width: "100%",
-                marginTop: "12px",
-              }}
-            >
-              <option>Food</option>
-              <option>Travel</option>
-              <option>Shopping</option>
-              <option>Education</option>
-              <option>Entertainment</option>
-              <option>Income</option>
-            </select>
-
-            <button type="submit" style={{
-              background: "#16a34a",
-              color: "white",
-              padding: "12px 20px",
-              border: "none",
-              borderRadius: "8px",
-              marginTop: "15px",
-              cursor: "pointer",
-            }}>
-              Save Transaction
-            </button>
+              <button
+                className="secondary-btn"
+                type="button"
+                onClick={resetForm}
+              >
+                Cancel
+              </button>
+            </div>
           </form>
-        )}
+        </section>
+      )}
 
-        {/* Transaction History */}
-        <div style={{
-          ...cardStyle,
-          marginTop: "30px",
-        }}>
-          <h2>Recent Transactions</h2>
+      <section className="analytics-grid">
+        <div className="panel">
+          <h2>Expense Breakdown</h2>
 
+          {expenseCategories.length > 0 ? (
+            <ResponsiveContainer width="100%" height={260}>
+              <PieChart>
+                <Pie
+                  data={expenseCategories}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={85}
+                  label
+                >
+                  {expenseCategories.map((item, index) => (
+                    <Cell
+                      key={item.name}
+                      fill={chartColors[index % chartColors.length]}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value) => formatMoney(value)} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          ) : (
+            <p>No expense data available yet.</p>
+          )}
+        </div>
+
+        <div className="panel">
+          <h2>Income vs Expenses</h2>
+
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart
+              data={[
+                { name: "Income", amount: income },
+                { name: "Expenses", amount: expenses },
+              ]}
+            >
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="name" />
+              <YAxis />
+              <Tooltip formatter={(value) => formatMoney(value)} />
+              <Bar
+                dataKey="amount"
+                fill="#6366f1"
+                radius={[6, 6, 0, 0]}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
+      <section className="panel history-panel">
+        <h2>Recent Transactions</h2>
+
+        <div className="filter-row">
           <input
             type="text"
             placeholder="Search transactions..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{
-              padding: "13px",
-              width: "100%",
-              marginTop: "20px",
-              marginBottom: "12px",
-              border: "1px solid #cbd5e1",
-              borderRadius: "8px",
-              fontSize: "15px",
-            }}
+            onChange={(event) => setSearch(event.target.value)}
           />
 
           <select
             value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            style={{
-              padding: "13px",
-              width: "100%",
-              marginBottom: "15px",
-              border: "1px solid #cbd5e1",
-              borderRadius: "8px",
-              fontSize: "15px",
-              background: "white",
-            }}
+            onChange={(event) => setSelectedCategory(event.target.value)}
           >
             <option value="All">All Categories</option>
-            <option value="Food">Food</option>
-            <option value="Travel">Travel</option>
-            <option value="Shopping">Shopping</option>
-            <option value="Education">Education</option>
-            <option value="Entertainment">Entertainment</option>
             <option value="Income">Income</option>
+            {categories.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
           </select>
+        </div>
 
+        <div className="transaction-list">
           {filteredTransactions.length === 0 ? (
-            <p style={{
-              color: "#64748b",
-              marginTop: "20px",
-            }}>
-              No matching transactions found.
-            </p>
+            <p>No transactions found.</p>
           ) : (
-            filteredTransactions.map((t) => (
-              <div key={t.id} style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "15px",
-                padding: "18px 0",
-                borderBottom: "1px solid #e2e8f0",
-                flexWrap: "wrap",
-              }}>
-                <div>
-                  <strong>{t.name}</strong>
-
-                  <p style={{
-                    color: "#64748b",
-                    marginTop: "5px",
-                  }}>
-                    {t.category} • {formatDate(t.date)}
-                  </p>
+            filteredTransactions.map((transaction) => (
+              <div className="transaction-item" key={transaction.id}>
+                <div className="transaction-left">
+                  <h3>{transaction.name}</h3>
+                  <p>{transaction.category} • {transaction.date}</p>
                 </div>
 
-                <div style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "18px",
-                }}>
-                  <strong style={{
-                    color: t.type === "income" ? "#16a34a" : "#dc2626",
-                  }}>
-                    {t.type === "income" ? "+" : "-"}
-                    {formatCurrency(t.amount)}
+                <div className="transaction-right">
+                  <strong
+                    className={
+                      transaction.type === "Income"
+                        ? "income-text"
+                        : "expense-text"
+                    }
+                  >
+                    {transaction.type === "Income" ? "+" : "-"}
+                    {formatMoney(transaction.amount)}
                   </strong>
 
                   <button
-                    onClick={() => deleteTransaction(t.id)}
-                    style={{
-                      background: "#fee2e2",
-                      color: "#dc2626",
-                      border: "none",
-                      padding: "8px 12px",
-                      borderRadius: "6px",
-                      cursor: "pointer",
-                    }}
+                    type="button"
+                    className="edit-btn"
+                    onClick={() => editTransaction(transaction)}
+                  >
+                    Edit
+                  </button>
+
+                  <button
+                    type="button"
+                    className="delete-btn"
+                    onClick={() => deleteTransaction(transaction.id)}
                   >
                     Delete
                   </button>
@@ -638,7 +484,7 @@ function App() {
             ))
           )}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

@@ -1,16 +1,59 @@
-# React + Vite
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+# SmartSpend 💰
 
-Currently, two official plugins are available:
+A Personal Finance Dashboard built using React and Vite to help users track income, expenses, and budgets.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- Add new income and expense transactions
+- Edit existing transactions
+- Delete transactions
+- View total balance, income, and expenses
+- Visualize expenses using a pie chart
+- Compare income and expenses using a bar chart
+- Track budget usage
+- Automatically save transactions using LocalStorage
+- Responsive dashboard design
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Technologies Used
 
-## Expanding the Oxlint configuration
+- React.js
+- JavaScript
+- CSS
+- Recharts
+- Vite
+- Browser LocalStorage
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Getting Started
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/shanmithapotla/SmartSpend.git
+   ```
+
+2. Navigate to the frontend folder:
+
+   ```bash
+   cd SmartSpend/frontend
+   ```
+
+3. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+4. Start the development server:
+
+   ```bash
+   npm run dev
+   ```
+
+## Project Purpose
+
+SmartSpend was developed as a beginner-friendly personal finance management project to demonstrate frontend development, React concepts, data visualization, and local data storage.
+
+---
+
+**Developed as a personal project.**
